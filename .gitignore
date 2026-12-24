@@ -1,0 +1,29 @@
+# Terraform working files and state
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfplan
+tfplan
+
+# Files that hold your own settings
+*.tfvars
+!terraform.tfvars.example
+backend.hcl
+
+# Keep the provider lock file: commit .terraform.lock.hcl after terraform init
+
+# OS
+.DS_Store
+
+# Python
+__pycache__/
+.venv/
+.env
+.pytest_cache/
+
+# CDK
+node_modules/
+cdk.out/
+cdk.context.json
