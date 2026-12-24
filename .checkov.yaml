@@ -1,0 +1,40 @@
+# Checkov configuration: findings this project accepts on purpose, each with a reason.
+# Add an entry only with a written justification.
+
+skip-check:
+  # --- Load balancer -------------------------------------------------------------
+  # HTTP only until certificate_arn is set; then HTTP redirects to HTTPS with a TLS 1.3 policy.
+  - CKV_AWS_2
+  - CKV_AWS_103
+  # TLS ends at the load balancer; the hop to the tasks stays inside private subnets.
+  - CKV_AWS_378
+  # Only allowed_cidrs can reach the load balancer. Add WAF (about $5/month plus rules) before opening it up.
+  - CKV2_AWS_28
+  # Deletion protection is a variable (alb_deletion_protection), off by default so the lab tears down cleanly.
+  - CKV_AWS_150
+
+  # --- Buckets -------------------------------------------------------------------
+  # ALB access logs support only SSE-S3 (AES256), not KMS. The state bucket does use KMS.
+  - CKV_AWS_145
+  # Access logging, replication and event notifications are not needed for a log bucket and a lab state bucket.
+  - CKV_AWS_18
+  - CKV_AWS_144
+  - CKV2_AWS_62
+
+  # --- Encryption with customer-managed keys ---------------------------------------
+  # Logs, the image repository and the secret use AWS-managed encryption; a customer-managed
+  # key costs $1/month each and needs a key policy to maintain.
+  - CKV_AWS_158
+  - CKV_AWS_136
+  - CKV_AWS_149
+
+  # --- Secret ----------------------------------------------------------------------
+  # OpenAI issues the key, so Secrets Manager cannot rotate it. Rotate it with `make secret`.
+  - CKV2_AWS_57
+
+  # --- Checkov limits ---------------------------------------------------------------
+  # The security groups are attached through module outputs, which Checkov does not follow.
+  - CKV2_AWS_5
+  # The module takes the first az_count zones of a sorted list; new zones sort after the
+  # existing ones, so the chosen set does not change.
+  - CKV_AWS_394
