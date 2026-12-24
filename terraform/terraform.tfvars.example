@@ -1,0 +1,26 @@
+# Copy to terraform.tfvars (git-ignored) and adjust.
+
+aws_region   = "us-east-1"
+project_name = "rag-api"
+environment  = "dev"
+
+# Who may call the API. Find your address with: curl -s https://checkip.amazonaws.com
+allowed_cidrs = ["203.0.113.7/32"]
+
+# From bootstrap/ (step 4) and `make image` (step 6)
+image_uri         = "123456789012.dkr.ecr.us-east-1.amazonaws.com/rag-api:1a2b3c4"
+openai_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:rag-api-openai-AbCdEf"
+
+# Fargate
+task_cpu         = 1024
+task_memory      = 4096
+cpu_architecture = "ARM64" # X86_64 if you build the image on an Intel machine
+min_tasks        = 2
+max_tasks        = 4
+
+# HTTPS: request a certificate in ACM for your domain, then paste its ARN here.
+# certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/..."
+
+tags = {
+  Owner = "your-name"
+}
