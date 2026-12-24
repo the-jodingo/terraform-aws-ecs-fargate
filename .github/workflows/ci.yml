@@ -1,0 +1,86 @@
+# Public CI: the same checks as `make check`, on every push and pull request, plus a
+# real image build. Needs no AWS credentials: it never deploys.
+#
+# Third-party actions are pinned to commit SHAs so a moved tag cannot change
+# what runs here.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: API tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: app/requirements*.txt
+      - run: >
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu
+          "torch==$(sed -n 's/^torch==//p' app/requirements.txt)+cpu" -r app/requirements-dev.txt
+      - run: make check-app
+
+  image:
+    name: Image build and smoke test
+    runs-on: ubuntu-24.04-arm # the same architecture as the Fargate tasks
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t rag-api app
+      # Same limits as the task definition: read-only root, non-root user, no model download.
+      - name: The reranker loads offline in a read-only container
+        run: >
+          docker run --rm --read-only --tmpfs /tmp --network none -e OPENAI_API_KEY=test rag-api
+          python -c "import main; main.get_reranker_model().predict([['q', 'a']])"
+
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: v0.66.0
+      - run: make check-terraform
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # avoids API rate limits when tflint downloads the AWS ruleset
+
+  cloudformation-and-scan:
+    name: cfn-lint and Checkov
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install cfn-lint==1.64.0 checkov==3.4.17
+      - run: make check-cloudformation scan
+
+  cdk:
+    name: CDK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: cdk/package-lock.json
+      - run: make check-cdk
